@@ -19,7 +19,7 @@ Honest snapshot, so you know what you are looking at. This is a work in progress
 | Local infra (Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana) | Written, not yet exercised | `docker-compose.yml` |
 | Kafka wiring between services, REST APIs, persistence | **Not built** | Spring skeletons only |
 | Account, Order, Market Data, Notification services; Gateway; Config Server | **Not built** | Spring skeletons only |
-| Observability dashboards, CI/CD, Terraform, AWS deployment | **Not built** | Planned (roadmap) |
+| Observability dashboards, CI/CD, Terraform, AWS deployment | **Not built** | Planned (see TODO.md) |
 
 The core logic is deliberately plain Java with no framework, so the rules can be tested and attacked on their own before any infrastructure is involved. Spring and Kafka are the thin layer added on top.
 
@@ -210,27 +210,18 @@ A typical run (seed 42): 16,672 trades, 15,418 settled, 1,254 rejected and compe
 
 What it does not prove: behavior across real networks and databases, process restarts, or true multi-node Kafka. Those need the integration phases.
 
-## Roadmap
+## What's built
 
-Each phase ships something runnable. The matching engine and the settlement saga are core phases, not stretch: the project is done when it survives concurrent load correctly, not when it compiles.
+| Area | What exists | Verified by |
+|------|-------------|-------------|
+| Matching engine | Per-symbol order book, price-time priority, partial fills, `TradeExecuted` events, redelivery protection | Unit tests; concurrent load eval |
+| Settlement saga | Orchestrated debit and credit, compensating transactions, idempotent and retry-safe steps | Unit tests; concurrent load eval with fault injection |
+| Portfolio projection | Event-sourced, idempotent, replayable from the event log | Unit tests; matches the ledger exactly in the eval |
+| Shared events | `OrderPlaced` and `TradeExecuted` events, topic names, JSON codec | Unit tests |
+| Evaluation harness | 20,000 concurrent orders with injected faults and 9 invariants checked; the harness itself was mutation-tested | `evals/run.sh` |
+| Local infrastructure | docker-compose for Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana | Config files only; not yet run |
 
-**Status key:** ✅ built and tested · 🟡 core logic tested, service wiring in progress · ⬜ planned
-
-| Phase | Scope | Status |
-|-------|-------|--------|
-| 0 · Foundations | Maven multi-module build, shared `common` events and JSON codec, docker-compose (not yet exercised) | 🟡 |
-| 1 · Account Service | Cash and holdings model, REST API, Testcontainers integration tests | ⬜ |
-| 2 · Order Service | Validation, idempotency keys, `OrderPlaced` events onto Kafka | ⬜ |
-| 3 · Matching Engine | Per-symbol order book, price-time priority, partial fills, `TradeExecuted` events. Book and service are tested; the Kafka consumer and producer are written but not yet run against a broker | 🟡 |
-| 4 · Settlement saga | Orchestrated debit and credit with compensation and idempotency, tested against an in-memory ledger. Calling the real Account Service is pending | 🟡 |
-| 5 · Portfolio Service | Event-sourced projection and replay are tested. Kafka consumer and persistence are pending | 🟡 |
-| 6 · Market Data + WebSockets | Pluggable `MarketDataProvider`: live Finnhub feed with Resilience4j fallback to a simulated random walk, independent of the trading path | ⬜ |
-| 7 · Platform layer | Spring Cloud Gateway, Config Server, Cognito JWT, Kubernetes-native load balancing, circuit breakers on service-to-service calls | ⬜ |
-| 8 · Observability | Micrometer, Prometheus, Grafana dashboards, OpenTelemetry and Jaeger with trace context carried through Kafka headers | ⬜ |
-| 9 · Evals | Concurrent load and invariant eval with fault injection is built (see above). A chaos test against real services is pending | 🟡 |
-| 10 · AWS deployment | Terraform for VPC, EKS, MSK and RDS; GitHub Actions CI/CD; deployed demo | ⬜ |
-| 11 · Write-up | Design doc defending the matching-engine and saga decisions | ⬜ |
-| Stretch | Cancel/replace and stop-limit orders; matching engine sharded by symbol | ⬜ |
+The Kafka listener for the matching engine is written but has not yet been run against a broker. See [TODO.md](TODO.md) for everything still to do.
 
 ## Design decisions
 
