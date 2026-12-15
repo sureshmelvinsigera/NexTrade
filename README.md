@@ -19,7 +19,7 @@ Honest snapshot, so you know what you are looking at. This is a work in progress
 | Local infra (Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana) | Written, not yet exercised | `docker-compose.yml` |
 | Kafka wiring between services, REST APIs, persistence | **Not built** | Spring skeletons only |
 | Account, Order, Market Data, Notification services; Gateway; Config Server | **Not built** | Spring skeletons only |
-| Observability dashboards, CI/CD, Terraform, AWS deployment | **Not built** | Planned (see TODO.md) |
+| CI/CD, Terraform, AWS deployment | **Not built** | Planned (see TODO.md) |
 
 The core logic is deliberately plain Java with no framework, so the rules can be tested and attacked on their own before any infrastructure is involved. Spring and Kafka are the thin layer added on top.
 
@@ -222,6 +222,26 @@ You should see one trade: 10 AAPL at 150.00 between the two accounts.
 
 Shut down with `docker compose down` (add `-v` to also wipe the database volume).
 
+## Observability
+
+The matching engine is instrumented end to end. These screenshots come from a local run: five matching sell/buy pairs sent through Kafka (10 orders, 5 trades).
+
+**Metrics.** Prometheus scrapes the engine's `/actuator/prometheus` endpoint and the counters track the orders consumed from `orders.placed`.
+
+![Prometheus orders counter](docs/images/prometheus-orders-counter.png)
+
+**Dashboard.** Grafana loads its data sources and the "NexTrade - Matching Engine" dashboard from files in `infra/grafana/`, so it works straight after `docker compose up`. Four of the stat tiles read 0 for "Service up" because only the matching engine was running.
+
+![Grafana dashboard](docs/images/grafana-dashboard.png)
+
+**Traces.** Every consumed order is traced with OpenTelemetry and exported to Jaeger. A trace covers the Kafka consume and the Kafka send of the resulting trade.
+
+![Jaeger traces](docs/images/jaeger-trace-list.png)
+
+![One order trace](docs/images/jaeger-trace-detail.png)
+
+Only the matching engine is instrumented so far. Tracing across the other services is on the [TODO](TODO.md) list.
+
 ## Evaluation
 
 `evals/run.sh` runs `ConcurrentLoadEval`. Four producer threads fire orders (about 5% delivered twice) at per-symbol single-threaded matchers, mirroring Kafka partitioned by symbol. Every trade is then settled **twice, concurrently**, through a gateway that randomly fails 5% of calls: half lose the request, half apply the change and lose the response. Then it checks, from the outside, what must hold however the threads interleaved:
@@ -248,6 +268,7 @@ What it does not prove: behavior across real networks and databases, process res
 | Portfolio projection | Event-sourced, idempotent, replayable from the event log | Unit tests; matches the ledger exactly in the eval |
 | Shared events | `OrderPlaced` and `TradeExecuted` events, topic names, JSON codec | Unit tests |
 | Evaluation harness | 20,000 concurrent orders with injected faults and 9 invariants checked; the harness itself was mutation-tested | `evals/run.sh` |
+| Observability (matching engine) | Prometheus metrics, OpenTelemetry traces to Jaeger with Kafka spans, auto-provisioned Grafana dashboard | Run locally; see Observability section |
 | Local infrastructure | docker-compose for Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana | Config files only; not yet run |
 
 The Kafka listener for the matching engine has been run against a local Kafka broker: a matching buy and sell order produced the expected trade. The other services are not yet wired to Kafka. See [TODO.md](TODO.md) for everything still to do.
