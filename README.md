@@ -171,10 +171,10 @@ The repo ships with a **seed script** for a handful of synthetic accounts and st
 
 Each phase ships something runnable. The matching engine and the settlement saga are **core phases, not stretch** — this project is done when it survives concurrent load correctly, not when it compiles.
 
-- [ ] **Phase 0 — Foundations**: multi-module Maven build, docker-compose (Postgres, Kafka, Redis), first end-to-end "hello order" through Order Service only
+- [x] **Phase 0 — Foundations** (done: Maven multi-module build, `common` events, docker-compose; pending: Order Service hello-order): multi-module Maven build, docker-compose (Postgres, Kafka, Redis), first end-to-end "hello order" through Order Service only
 - [ ] **Phase 1 — Account Service**: holdings/cash model, REST API, Testcontainers integration tests
 - [ ] **Phase 2 — Order Service**: order validation, idempotency keys, `OrderPlaced` events onto Kafka
-- [ ] **Phase 3 — Matching Engine**: per-symbol order book, price-time priority, partial fills, `TradeExecuted` events
+- [ ] **Phase 3 — Matching Engine** (in progress: order book + matching service done and tested; Kafka consumer/producer wiring pending): per-symbol order book, price-time priority, partial fills, `TradeExecuted` events
 - [ ] **Phase 4 — Settlement saga**: orchestrated debit/credit across Account Service, compensating transactions on failure
 - [ ] **Phase 5 — Portfolio Service**: event-sourced projections, replay-from-log recovery
 - [ ] **Phase 6 — Market Data + WebSockets**: pluggable `MarketDataProvider` (live Finnhub feed with Resilience4j fallback to simulated random-walk), independent of the trading path
