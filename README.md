@@ -214,7 +214,7 @@ What it does not prove: behavior across real networks and databases, process res
 
 Each phase ships something runnable. The matching engine and the settlement saga are **core phases, not stretch** — this project is done when it survives concurrent load correctly, not when it compiles.
 
-- [x] **Phase 0 — Foundations** (done: Maven multi-module build, `common` events, docker-compose; pending: Order Service hello-order): multi-module Maven build, docker-compose (Postgres, Kafka, Redis), first end-to-end "hello order" through Order Service only
+- [ ] **Phase 0 — Foundations** (in progress: Maven multi-module build and `common` events done; docker-compose written but not yet exercised; Order Service hello-order pending)
 - [ ] **Phase 1 — Account Service**: holdings/cash model, REST API, Testcontainers integration tests
 - [ ] **Phase 2 — Order Service**: order validation, idempotency keys, `OrderPlaced` events onto Kafka
 - [ ] **Phase 3 — Matching Engine** (in progress: order book + matching service done and tested; Kafka consumer/producer wiring pending): per-symbol order book, price-time priority, partial fills, `TradeExecuted` events
