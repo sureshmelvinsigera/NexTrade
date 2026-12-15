@@ -157,9 +157,11 @@ Core logic and tests use plain Java 21. The rest is the planned stack; see [Proj
 
 ## Getting started
 
-Prereqs: JDK 21+. Docker only for the local infra file.
+Prereqs: JDK 21+, Maven 3.9+, Docker Desktop. The eval needs only a JDK.
 
-Run the correctness eval (compiles the real sources with `javac`, no Maven or Docker needed):
+### 1. Run the correctness eval (no Maven or Docker)
+
+Compiles the real sources with `javac` and runs 20,000 concurrent orders with injected faults:
 
 ```bash
 git clone git@github.com:sureshmelvinsigera/NexTrade.git
@@ -168,30 +170,57 @@ evals/run.sh            # default seed 42, 20,000 orders
 evals/run.sh 7 50000    # your own seed and order count
 ```
 
-Build and test the modules with Maven (needs access to Maven Central):
+### 2. Build and test the modules
 
 ```bash
 mvn test -pl common,matching-engine,settlement-service,portfolio-service
 ```
 
-Local infrastructure (Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana):
+### 3. Start local infrastructure
+
+Postgres, Redis, Kafka, Jaeger, Prometheus and Grafana:
 
 ```bash
-cp .env.example .env    # set your own passwords
+cp .env.example .env    # then set your own passwords
 docker compose up -d
+docker compose ps
 ```
 
-**Planned, not built yet:** running the services together and placing an order over REST.
-The target interaction looks like this:
+| Tool | URL |
+|------|-----|
+| Prometheus | http://localhost:9090 |
+| Grafana (user `admin`, password from `.env`) | http://localhost:3001 |
+| Jaeger | http://localhost:16686 |
+
+Prometheus targets for the services show as down until those services run and expose metrics.
+
+### 4. Try the matching engine on real Kafka
+
+Install the shared module, then start the engine (port 8083):
 
 ```bash
-curl -s localhost:8080/api/v1/orders \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: 3f9c1e2a-..." \
-  -d '{"symbol": "AAPL", "side": "BUY", "type": "LIMIT", "price": 190.00, "quantity": 10}'
+mvn -pl common -am install -DskipTests
+mvn -pl matching-engine spring-boot:run
 ```
 
-**Never point this at real brokerage credentials or real money.** It is a learning platform; any market-data integration uses free delayed-data APIs only.
+In a second terminal, from the repo root, send a sell and a matching buy:
+
+```bash
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 --topic orders.placed \
+  --property parse.key=true --property key.separator='|' <<'EOF'
+AAPL|{"orderId":"11111111-1111-1111-1111-111111111111","accountId":"22222222-2222-2222-2222-222222222222","symbol":"AAPL","side":"SELL","type":"LIMIT","price":"150.00","quantity":"10","idempotencyKey":"k1","placedAt":"2026-12-15T18:00:00Z"}
+AAPL|{"orderId":"33333333-3333-3333-3333-333333333333","accountId":"44444444-4444-4444-4444-444444444444","symbol":"AAPL","side":"BUY","type":"LIMIT","price":"150.00","quantity":"10","idempotencyKey":"k2","placedAt":"2026-12-15T18:00:01Z"}
+EOF
+
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic trades.executed \
+  --from-beginning --timeout-ms 5000
+```
+
+You should see one trade: 10 AAPL at 150.00 between the two accounts.
+
+Shut down with `docker compose down` (add `-v` to also wipe the database volume).
 
 ## Evaluation
 
@@ -221,7 +250,7 @@ What it does not prove: behavior across real networks and databases, process res
 | Evaluation harness | 20,000 concurrent orders with injected faults and 9 invariants checked; the harness itself was mutation-tested | `evals/run.sh` |
 | Local infrastructure | docker-compose for Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana | Config files only; not yet run |
 
-The Kafka listener for the matching engine compiles and the Spring context loads, but it has not yet been run against a broker. See [TODO.md](TODO.md) for everything still to do.
+The Kafka listener for the matching engine has been run against a local Kafka broker: a matching buy and sell order produced the expected trade. The other services are not yet wired to Kafka. See [TODO.md](TODO.md) for everything still to do.
 
 ## Design decisions
 
