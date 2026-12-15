@@ -134,3 +134,29 @@ Recorded as they are made. Each entry captures the decision, the alternatives co
 - **MARKET orders never rest.** Any unfilled market quantity is dropped, not queued.
 - **Single-threaded per symbol is a contract, not enforced.** `OrderBook` has no locks. The caller must guarantee one thread per symbol (Kafka partitioning by symbol key).
 
+---
+
+## Why settlement debits first, credits last, and never undoes a credit
+
+**Decision:** The settlement saga debits the buyer's cash and the seller's shares first (compensatable), then credits the seller's cash and buyer's shares (retried forward, never reversed).
+
+**Alternatives considered:**
+- Credit first, debit last.
+- Treat all four steps as compensatable and undo whatever completed on any failure.
+
+**Why this order won:** Reversing a debit is giving something back, which cannot fail for lack of funds. Reversing a credit is taking something back, which can fail if the recipient already spent it, leaving money in limbo with no clean way out. So the steps that can fail for business reasons (no money, no shares) go first and are fully undoable, and the steps after the pivot cannot fail for business reasons and are simply retried until they land. Every operation carries an idempotency key, so a retry after a lost response never applies twice.
+
+**A subtle rule that matters:** a failed step is recorded *before* it is issued, and compensation undoes it too. After a timeout the caller cannot know whether the operation ran, so `undo` must be safe on something that never applied, and must also block a delayed duplicate from applying afterwards. Removing that line from the saga makes the load eval fail on conserved cash.
+
+**Trade-off accepted:** If credits keep failing, the trade is reported `STUCK` (money debited, not yet credited) rather than silently dropped. Production needs a durable retry queue and an operator alert for that state. It is a surfaced, visible condition, not a hidden inconsistency.
+
+---
+
+## Why the load eval injects faults instead of only testing the happy path
+
+**Decision:** The concurrent eval settles every trade twice, concurrently, through a gateway that fails 5% of calls, half before applying and half after applying (lost response).
+
+**Why:** The bugs that matter in settlement appear only under duplicates, retries and concurrency. A test that never fails the network cannot tell a correct saga from a broken one. The eval was itself checked by deliberately breaking the code and confirming it fails; its first version missed two such breaks, and was strengthened (tighter balances so compensation actually runs, and a resting-price check using arrival order).
+
+**Trade-off accepted:** This exercises an in-memory ledger, not a real database or network, so it proves the saga logic, not the infrastructure.
+

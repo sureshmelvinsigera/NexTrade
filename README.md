@@ -1,12 +1,31 @@
 # NexTrade 📈
 
-> A distributed, event-driven stock trading platform: Spring Boot microservices, an in-memory matching engine, and a Kafka-driven order lifecycle — deployed on AWS EKS like a real exchange, not a CRUD demo wearing a stock-ticker skin.
+> A distributed, event-driven stock trading platform: Spring Boot microservices, an in-memory matching engine, and a Kafka-driven order lifecycle — designed to run on AWS EKS, and built around the hard parts of a real exchange rather than CRUD with a stock-ticker skin.
 
 **The systems problem this demonstrates:** every fintech "trading app" tutorial stops at placing an order into a database. Real exchanges don't work that way — orders sit in a price-time-priority book, get matched concurrently against other orders for the *same* symbol, execute exactly once even under retries, and settle into two accounts atomically-enough that nobody's balance goes negative. NexTrade is a working answer to *"how would you actually build the thing behind the button?"* — built and documented the way a systems-design interview expects you to defend it.
 
 The "customer" here is a synthetic retail brokerage, but the hard parts — matching, concurrency, idempotency, settlement — are the real ones.
 
-## What it does
+## Project status
+
+Honest snapshot, so you know what you are looking at. This is a work in progress: the core correctness logic is built and tested; the service wiring and cloud deployment are not.
+
+| Area | Status | Evidence |
+|---|---|---|
+| Order book + matching (price-time priority, partial fills, market/limit, cancel) | Built, tested | `matching-engine/.../book`, `MatchingServiceTest`, load eval |
+| Settlement saga (compensation, idempotent retries, duplicate protection) | Built, tested | `settlement-service/.../saga`, `SettlementSagaTest`, load eval |
+| Event-sourced portfolio projection (replay, idempotent) | Built, tested | `portfolio-service/.../PortfolioProjection`, `PortfolioProjectionTest`, load eval |
+| Concurrent load + invariant eval with fault injection | Built | `evals/` (see [Evaluation](#evaluation)) |
+| Local infra (Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana) | Written, not yet exercised | `docker-compose.yml` |
+| Kafka wiring between services, REST APIs, persistence | **Not built** | Spring skeletons only |
+| Account, Order, Market Data, Notification services; Gateway; Config Server | **Not built** | Spring skeletons only |
+| Observability dashboards, CI/CD, Terraform, AWS deployment | **Not built** | Planned (roadmap) |
+
+The core logic is deliberately plain Java with no framework, so the rules can be tested and attacked on their own before any infrastructure is involved. Spring and Kafka are the thin layer added on top.
+
+## What it does (target design)
+
+This is the intended behavior of the finished platform. See [Project status](#project-status) for what exists today.
 
 - **Place and cancel orders** — market and limit orders, validated against a user's cash/holdings before they ever reach the book.
 - **Match orders in real time** — a per-symbol order book (price-time priority) matches buy/sell orders as they arrive; partial fills are supported and re-queued correctly.
@@ -73,7 +92,8 @@ nextrade/
 │   └── pom.xml
 ├── evals/                        ← load test + invariant-checking harness
 ├── infra/
-│   └── terraform/                ← VPC, EKS, MSK, RDS
+│   ├── prometheus/               ← scrape config for local dev
+│   └── terraform/                ← VPC, EKS, MSK, RDS (planned)
 ├── docker-compose.yml             ← local infra: Postgres, Kafka, Redis, Jaeger, Prometheus, Grafana
 ├── DECISIONS.md
 └── README.md
@@ -118,7 +138,9 @@ order-service/
 | **Distributed tracing** | OpenTelemetry instruments every service; the trace context is propagated through Kafka message headers (not just HTTP), so a single order's journey — Gateway → Order Service → Kafka → Matching Engine → Kafka → Settlement → Account Service → Kafka → Notification — shows up as one continuous trace in Jaeger, even though it crosses two async hops. |
 | **Eval harness** | Load-tests order submission and asserts invariants after the fact: no account goes negative, no trade is double-settled, portfolio projections match the event log. Quality is measured, not assumed. |
 
-## Tech stack
+## Tech stack (target)
+
+Core logic and tests use plain Java 21. The rest is the planned stack; see [Project status](#project-status).
 
 - **Java 21, Spring Boot 4.1.0** (Maven), **Spring Cloud 2025.0.0** (Gateway, Config Server, Resilience4j integration via `cloud-resilience4j`)
 - **Kafka (AWS MSK)** — the backbone between order placement, matching, settlement, and notification
@@ -135,20 +157,32 @@ order-service/
 
 ## Getting started
 
-Prereqs: Java 21, Docker, Docker Compose.
+Prereqs: JDK 21+. Docker only for the local infra file.
+
+Run the correctness eval (compiles the real sources with `javac`, no Maven or Docker needed):
 
 ```bash
-git clone git@github.com:<you>/nextrade.git
-cd nextrade
-cp .env.example .env
-docker compose up -d        # Postgres, Kafka, Redis — local infra
-./mvnw spring-boot:run -pl order-service
-./mvnw spring-boot:run -pl matching-engine
-./mvnw spring-boot:run -pl settlement-service
-# ...remaining services
+git clone git@github.com:sureshmelvinsigera/NexTrade.git
+cd NexTrade
+evals/run.sh            # default seed 42, 20,000 orders
+evals/run.sh 7 50000    # your own seed and order count
 ```
 
-Place an order against the running stack:
+Build and test the modules with Maven (needs access to Maven Central):
+
+```bash
+mvn test -pl common,matching-engine,settlement-service,portfolio-service
+```
+
+Local infrastructure (Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana):
+
+```bash
+cp .env.example .env    # set your own passwords
+docker compose up -d
+```
+
+**Planned, not built yet:** running the services together and placing an order over REST.
+The target interaction looks like this:
 
 ```bash
 curl -s localhost:8080/api/v1/orders \
@@ -157,15 +191,24 @@ curl -s localhost:8080/api/v1/orders \
   -d '{"symbol": "AAPL", "side": "BUY", "type": "LIMIT", "price": 190.00, "quantity": 10}'
 ```
 
-Watch it queue, match against the book, settle, and land in your portfolio — trace it end-to-end through the logs or Grafana once tracing is wired up.
-
-The repo ships with a **seed script** for a handful of synthetic accounts and starting balances, so the matching engine has both sides of a trade to work with immediately.
-
-**Never point this at real brokerage credentials or real money.** It's a learning platform; the market-data integration, if enabled, uses free delayed-data APIs only.
+**Never point this at real brokerage credentials or real money.** It is a learning platform; any market-data integration uses free delayed-data APIs only.
 
 ## Evaluation
 
-`evals/` will hold a load-test + invariant-checking harness: fire concurrent orders at a single symbol, then assert no account went negative, no trade settled twice, and the portfolio projection matches the replayed event log exactly. This is the piece that actually proves the idempotency/saga story instead of just asserting it in a design doc.
+`evals/run.sh` runs `ConcurrentLoadEval`. Four producer threads fire orders (about 5% delivered twice) at per-symbol single-threaded matchers, mirroring Kafka partitioned by symbol. Every trade is then settled **twice, concurrently**, through a gateway that randomly fails 5% of calls: half lose the request, half apply the change and lose the response. Then it checks, from the outside, what must hold however the threads interleaved:
+
+- no order is filled for more than its quantity; no trade id is emitted twice
+- every trade executes at the resting order's price (price-time priority)
+- every trade reaches exactly one outcome; its duplicate delivery is ignored
+- no trade is left stuck, and the compensation path is actually exercised
+- cash and shares are conserved exactly; no balance goes negative
+- the event-sourced projection equals the ledger exactly, even when replayed shuffled and with every event duplicated
+
+A typical run (seed 42): 16,672 trades, 15,418 settled, 1,254 rejected and compensated, 0 stuck, all invariants held.
+
+**The eval itself was tested.** I broke the production code on purpose (dropping idempotency, skipping compensation, removing duplicate protection, executing at the wrong price, a non-idempotent projection, not undoing a failed step) and confirmed each break fails the eval or a unit test. The first version missed two of those breaks; the eval was strengthened until it caught them. One break (a late duplicate of an already-undone operation) cannot occur in a synchronous test, so a deterministic unit test covers it instead.
+
+What it does not prove: behavior across real networks and databases, process restarts, or true multi-node Kafka. Those need the integration phases.
 
 ## Roadmap
 
@@ -175,12 +218,12 @@ Each phase ships something runnable. The matching engine and the settlement saga
 - [ ] **Phase 1 — Account Service**: holdings/cash model, REST API, Testcontainers integration tests
 - [ ] **Phase 2 — Order Service**: order validation, idempotency keys, `OrderPlaced` events onto Kafka
 - [ ] **Phase 3 — Matching Engine** (in progress: order book + matching service done and tested; Kafka consumer/producer wiring pending): per-symbol order book, price-time priority, partial fills, `TradeExecuted` events
-- [ ] **Phase 4 — Settlement saga**: orchestrated debit/credit across Account Service, compensating transactions on failure
-- [ ] **Phase 5 — Portfolio Service**: event-sourced projections, replay-from-log recovery
+- [ ] **Phase 4 — Settlement saga** (in progress: saga, compensation and idempotency built and tested against an in-memory ledger; calling the real Account Service pending): orchestrated debit/credit across Account Service, compensating transactions on failure
+- [ ] **Phase 5 — Portfolio Service** (in progress: projection and replay built and tested; Kafka consumer and persistence pending): event-sourced projections, replay-from-log recovery
 - [ ] **Phase 6 — Market Data + WebSockets**: pluggable `MarketDataProvider` (live Finnhub feed with Resilience4j fallback to simulated random-walk), independent of the trading path
 - [ ] **Phase 7 — Platform layer**: Spring Cloud Gateway, Config Server (Git-backed), Cognito JWT, Kubernetes-native load balancing, Resilience4j circuit breakers on all service-to-service calls
 - [ ] **Phase 8 — Observability**: Micrometer on every service, Prometheus scraping, Grafana dashboards (throughput, matching latency, circuit breaker state, consumer lag); OpenTelemetry + Jaeger with trace context propagated through Kafka headers so a single order's journey is one continuous trace across every async hop
-- [ ] **Phase 9 — Evals**: concurrent load test + invariant harness (no negative balances, no double-settlement), chaos test the settlement saga (kill mid-transaction, confirm compensation fires)
+- [ ] **Phase 9 — Evals** (in progress: concurrent load + invariant eval with fault injection built; chaos test against real services pending): concurrent load test + invariant harness (no negative balances, no double-settlement), chaos test the settlement saga (kill mid-transaction, confirm compensation fires)
 - [ ] **Phase 10 — AWS deployment**: Terraform for VPC/EKS/MSK/RDS, CI/CD via GitHub Actions, deployed demo
 - [ ] **Phase 11 — Write-up**: design doc covering the matching-engine and saga decisions, written as if defending them in an interview
 - [ ] **Stretch**: cancel/replace orders, stop-limit orders, multi-instance matching engine sharded by symbol
