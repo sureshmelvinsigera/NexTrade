@@ -112,3 +112,25 @@ Recorded as they are made. Each entry captures the decision, the alternatives co
 **Why 4.1.0 won:** `cloud-gateway`, `cloud-config-server`, and `cloud-resilience4j` all require Spring Boot ≥4.0.0 in the Initializr metadata available at build time; staying on 3.x would have meant either dropping these starters or hand-rolling equivalents. Building on the current generation also means the skills and any gotchas encountered are current, not tied to a line that will be superseded sooner.
 
 **Trade-off accepted:** Less mature ecosystem documentation and Stack Overflow coverage compared to the well-worn 3.x line — expect to lean on official reference docs more than community answers when something doesn't behave as expected.
+
+---
+
+## Why trades execute at the resting order's price
+
+**Decision:** When an incoming order crosses the book, the trade price is the price of the order already resting, not the incoming order's limit.
+
+**Alternatives considered:** Execute at the incoming order's limit price; execute at the midpoint.
+
+**Why resting price won:** It is the standard price-time-priority rule. The order that was in the book first set the price others could trade against. A buyer willing to pay 105 who meets a seller asking 100 pays 100, and the seller never receives less than asked. Executing at the aggressor's limit would let the aggressor overpay, and would make the displayed book prices untrustworthy.
+
+**Trade-off accepted:** `executionPrice` can differ from the buy order's limit price, so downstream services (Settlement) must charge the execution price, never the original limit.
+
+---
+
+## Known gaps in the matching engine (deliberate, tracked)
+
+- **Duplicate-order memory is in-process only.** `MatchingService` ignores a redelivered `OrderPlaced` using an in-memory set. A restart forgets it, so a real deployment must rebuild the set (or the whole book) by replaying the order log before consuming. Until then, idempotency holds within one process lifetime only.
+- **No self-trade prevention.** An account can match its own resting order.
+- **MARKET orders never rest.** Any unfilled market quantity is dropped, not queued.
+- **Single-threaded per symbol is a contract, not enforced.** `OrderBook` has no locks. The caller must guarantee one thread per symbol (Kafka partitioning by symbol key).
+

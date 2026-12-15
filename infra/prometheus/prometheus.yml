@@ -1,0 +1,15 @@
+# Scrapes services running on the host (IDE / mvn). host.docker.internal works on Docker Desktop
+# for Mac and Windows. On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]`
+# to the prometheus service in docker-compose.yml.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: nextrade-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:8081 # account-service
+          - host.docker.internal:8082 # order-service
+          - host.docker.internal:8083 # matching-engine
+          - host.docker.internal:8084 # settlement-service
