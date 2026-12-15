@@ -102,9 +102,9 @@ Recorded as they are made. Each entry captures the decision, the alternatives co
 
 ---
 
-## Why Spring Boot 4.1.0 and Spring Cloud 2025.0.0
+## Why Spring Boot 4.1.0 and Spring Cloud 2025.1.3
 
-**Decision:** The parent POM targets Spring Boot 4.1.0 and Spring Cloud 2025.0.0 rather than the 3.x line.
+**Decision:** The parent POM targets Spring Boot 4.1.0 and Spring Cloud 2025.1.3 rather than the 3.x line.
 
 **Alternatives considered:**
 - Spring Boot 3.3.x / Spring Cloud 2023.0.x, a more battle-tested, widely-documented combination.

@@ -65,7 +65,7 @@ Kubernetes-native load balancing throughout — every service is a K8s `Service`
 
 ## Project structure
 
-Multi-module Maven build — a parent POM ([`pom.xml`](pom.xml)) pins shared dependency versions (Spring Boot 4.1.0, Spring Cloud 2025.0.0, Testcontainers, OpenTelemetry BOMs) so every service stays in lockstep, while each module still builds and deploys as its own independent JAR/Docker image. `common` holds the shared Kafka event contracts and DTOs both producers and consumers depend on.
+Multi-module Maven build — a parent POM ([`pom.xml`](pom.xml)) pins shared dependency versions (Spring Boot 4.1.0, Spring Cloud 2025.1.3, Testcontainers, OpenTelemetry BOMs) so every service stays in lockstep, while each module still builds and deploys as its own independent JAR/Docker image. `common` holds the shared Kafka event contracts and DTOs both producers and consumers depend on.
 
 ```
 nextrade/
@@ -142,7 +142,7 @@ order-service/
 
 Core logic and tests use plain Java 21. The rest is the planned stack; see [Project status](#project-status).
 
-- **Java 21, Spring Boot 4.1.0** (Maven), **Spring Cloud 2025.0.0** (Gateway, Config Server, Resilience4j integration via `cloud-resilience4j`)
+- **Java 21, Spring Boot 4.1.0** (Maven), **Spring Cloud 2025.1.3** (Gateway, Config Server, Resilience4j integration via `cloud-resilience4j`)
 - **Kafka (AWS MSK)** — the backbone between order placement, matching, settlement, and notification
 - **PostgreSQL (RDS)** — Account/Order services; **DynamoDB** — high-write trade log for the Matching Engine
 - **Redis (ElastiCache)** — hot balance/holdings cache in front of Account Service
