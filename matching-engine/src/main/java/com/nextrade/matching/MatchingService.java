@@ -8,8 +8,7 @@ import com.nextrade.matching.book.OrderBook;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,8 +20,8 @@ import java.util.UUID;
  * <p>Plain Java on purpose (no Spring, no Kafka) so the matching rules are testable on their
  * own. The Kafka listener that calls {@link #onOrderPlaced} is a thin layer added later.
  *
- * <p>Threading contract: every call for a given symbol must come from the same thread. Kafka
- * partitioning by symbol gives that for free.
+ * <p>Threading contract: every call for a given symbol must come from the same thread (calls
+ * for different symbols may run in parallel). Kafka partitioning by symbol gives that for free.
  *
  * <p>Idempotency: a redelivered {@code OrderPlaced} (Kafka is at-least-once) is ignored, so the
  * same order can never match twice. This set is in memory only. A restart loses it, so a real
@@ -30,8 +29,11 @@ import java.util.UUID;
  */
 public class MatchingService {
 
-    private final Map<String, OrderBook> books = new HashMap<>();
-    private final Set<UUID> seenOrders = new HashSet<>();
+    // Concurrent maps because Kafka may run several consumer threads (one per partition set).
+    // Each OrderBook itself is NOT thread-safe: partitioning by symbol means only one thread
+    // ever touches a given symbol's book.
+    private final Map<String, OrderBook> books = new ConcurrentHashMap<>();
+    private final Set<UUID> seenOrders = ConcurrentHashMap.newKeySet();
     private final Clock clock;
 
     public MatchingService() {
