@@ -1,10 +1,10 @@
 # NexTrade 📈
 
-> A distributed, event-driven stock trading platform: Spring Boot microservices, an in-memory matching engine, and a Kafka-driven order lifecycle — designed to run on AWS EKS, and built around the hard parts of a real exchange rather than CRUD with a stock-ticker skin.
+> A distributed, event-driven stock trading platform: Spring Boot microservices, an in-memory matching engine, and a Kafka-driven order lifecycle; designed to run on AWS EKS, and built around the hard parts of a real exchange rather than CRUD with a stock-ticker skin.
 
-**The systems problem this demonstrates:** every fintech "trading app" tutorial stops at placing an order into a database. Real exchanges don't work that way — orders sit in a price-time-priority book, get matched concurrently against other orders for the *same* symbol, execute exactly once even under retries, and settle into two accounts atomically-enough that nobody's balance goes negative. NexTrade is a working answer to *"how would you actually build the thing behind the button?"* — built and documented the way a systems-design interview expects you to defend it.
+**The systems problem this demonstrates:** every fintech "trading app" tutorial stops at placing an order into a database. Real exchanges don't work that way, orders sit in a price-time-priority book, get matched concurrently against other orders for the *same* symbol, execute exactly once even under retries, and settle into two accounts atomically-enough that nobody's balance goes negative. NexTrade is a working answer to *"how would you actually build the thing behind the button?"*, built and documented the way a systems-design interview expects you to defend it.
 
-The "customer" here is a synthetic retail brokerage, but the hard parts — matching, concurrency, idempotency, settlement — are the real ones.
+The "customer" here is a synthetic retail brokerage, but the hard parts, matching, concurrency, idempotency, settlement, are the real ones.
 
 ## Project status
 
@@ -27,15 +27,15 @@ The core logic is deliberately plain Java with no framework, so the rules can be
 
 This is the intended behavior of the finished platform. See [Project status](#project-status) for what exists today.
 
-- **Place and cancel orders** — market and limit orders, validated against a user's cash/holdings before they ever reach the book.
-- **Match orders in real time** — a per-symbol order book (price-time priority) matches buy/sell orders as they arrive; partial fills are supported and re-queued correctly.
-- **Stream live prices** — a market-data service pushes ticks over WebSockets, either from a simulated random-walk generator or a delayed free feed (Finnhub/Alpha Vantage), so the UI updates without polling.
-- **Settle trades exactly once** — every order carries an idempotency key; a trade execution debits one portfolio and credits another through a saga, with compensating actions if settlement fails midway. No double-fills, no phantom shares.
-- **Replay portfolio state from events** — trades are the source of truth. Portfolio holdings and cash balance are projections rebuilt by replaying the trade event log, not a mutable row that can silently drift.
+- **Place and cancel orders**: market and limit orders, validated against a user's cash/holdings before they ever reach the book.
+- **Match orders in real time**: a per-symbol order book (price-time priority) matches buy/sell orders as they arrive; partial fills are supported and re-queued correctly.
+- **Stream live prices**: a market-data service pushes ticks over WebSockets, either from a simulated random-walk generator or a delayed free feed (Finnhub/Alpha Vantage), so the UI updates without polling.
+- **Settle trades exactly once**: every order carries an idempotency key; a trade execution debits one portfolio and credits another through a saga, with compensating actions if settlement fails midway. No double-fills, no phantom shares.
+- **Replay portfolio state from events**: trades are the source of truth. Portfolio holdings and cash balance are projections rebuilt by replaying the trade event log, not a mutable row that can silently drift.
 
 ## Architecture
 
-Microservices, not a monolith — deliberately, because the point of this project is to get hands-on with the coordination problems a single process doesn't have: service-to-service failure, eventual consistency, and async settlement.
+Microservices, not a monolith; deliberately, because the point of this project is to get hands-on with the coordination problems a single process doesn't have: service-to-service failure, eventual consistency, and async settlement.
 
 ```mermaid
 flowchart TD
@@ -61,11 +61,11 @@ flowchart TD
     E["Eval harness<br/>load test · consistency checks"] -.-> ME
 ```
 
-Kubernetes-native load balancing throughout — every service is a K8s `Service` behind kube-proxy on EKS, so there's no client-side load balancer to build or explain separately; the platform already solves it, which is itself a deliberate choice worth defending ("why add Spring Cloud LoadBalancer when the cluster gives you this for free?").
+Kubernetes-native load balancing throughout; every service is a K8s `Service` behind kube-proxy on EKS, so there's no client-side load balancer to build or explain separately; the platform already solves it, which is itself a deliberate choice worth defending ("why add Spring Cloud LoadBalancer when the cluster gives you this for free?").
 
 ## Project structure
 
-Multi-module Maven build — a parent POM ([`pom.xml`](pom.xml)) pins shared dependency versions (Spring Boot 4.1.0, Spring Cloud 2025.1.3, Testcontainers, OpenTelemetry BOMs) so every service stays in lockstep, while each module still builds and deploys as its own independent JAR/Docker image. `common` holds the shared Kafka event contracts and DTOs both producers and consumers depend on.
+Multi-module Maven build; a parent POM ([`pom.xml`](pom.xml)) pins shared dependency versions (Spring Boot 4.1.0, Spring Cloud 2025.1.3, Testcontainers, OpenTelemetry BOMs) so every service stays in lockstep, while each module still builds and deploys as its own independent JAR/Docker image. `common` holds the shared Kafka event contracts and DTOs both producers and consumers depend on.
 
 ```
 nextrade/
@@ -126,16 +126,16 @@ order-service/
 | Component | Responsibility |
 |---|---|
 | **API Gateway** | Single entry point, routing, auth token validation, rate limiting. |
-| **Config Server** | Spring Cloud Config, Git-backed; every service pulls config at startup instead of bundling `application.yml` — change a rate limit or feature flag without a redeploy. |
+| **Config Server** | Spring Cloud Config, Git-backed; every service pulls config at startup instead of bundling `application.yml`; change a rate limit or feature flag without a redeploy. |
 | **Account Service** | Owns cash balance and holdings; exposes the only writes settlement is allowed to make. |
 | **Order Service** | Accepts buy/sell requests, rejects orders the account can't cover, stamps an idempotency key, emits `OrderPlaced`. |
-| **Matching Engine** | In-memory price-time-priority order book per symbol; consumes `OrderPlaced`, emits `TradeExecuted` on a match. The core systems-design piece — single-threaded per symbol to avoid lock contention. |
+| **Matching Engine** | In-memory price-time-priority order book per symbol; consumes `OrderPlaced`, emits `TradeExecuted` on a match. The core systems-design piece; single-threaded per symbol to avoid lock contention. |
 | **Settlement Service** | Orchestrates the saga that turns a trade into two account mutations; compensates (reverses) on partial failure instead of leaving accounts inconsistent. Calls to Account Service go through a Resilience4j circuit breaker so a slow/down Account Service fails fast instead of cascading. |
 | **Portfolio Service** | Event-sourced: holdings and P&L are derived by replaying `TradeExecuted` events, not stored as a mutable balance. |
 | **Market Data Service** | Publishes live or simulated price ticks over WebSockets; independent of the trading path so a market-data outage never blocks order flow. |
 | **Notification Service** | Async consumer of trade/fill events; fan-out to email/SMS simulation. |
-| **Metrics & dashboards** | Micrometer in every service exposes `/actuator/prometheus`; Prometheus scrapes it; Grafana dashboards surface order throughput, matching latency, circuit breaker state, and Kafka consumer lag — the system is observable, not just running. |
-| **Distributed tracing** | OpenTelemetry instruments every service; the trace context is propagated through Kafka message headers (not just HTTP), so a single order's journey — Gateway → Order Service → Kafka → Matching Engine → Kafka → Settlement → Account Service → Kafka → Notification — shows up as one continuous trace in Jaeger, even though it crosses two async hops. |
+| **Metrics & dashboards** | Micrometer in every service exposes `/actuator/prometheus`; Prometheus scrapes it; Grafana dashboards surface order throughput, matching latency, circuit breaker state, and Kafka consumer lag; the system is observable, not just running. |
+| **Distributed tracing** | OpenTelemetry instruments every service; the trace context is propagated through Kafka message headers (not just HTTP), so a single order's journey, Gateway → Order Service → Kafka → Matching Engine → Kafka → Settlement → Account Service → Kafka → Notification, shows up as one continuous trace in Jaeger, even though it crosses two async hops. |
 | **Eval harness** | Load-tests order submission and asserts invariants after the fact: no account goes negative, no trade is double-settled, portfolio projections match the event log. Quality is measured, not assumed. |
 
 ## Tech stack (target)
@@ -143,17 +143,17 @@ order-service/
 Core logic and tests use plain Java 21. The rest is the planned stack; see [Project status](#project-status).
 
 - **Java 21, Spring Boot 4.1.0** (Maven), **Spring Cloud 2025.1.3** (Gateway, Config Server, Resilience4j integration via `cloud-resilience4j`)
-- **Kafka (AWS MSK)** — the backbone between order placement, matching, settlement, and notification
-- **PostgreSQL (RDS)** — Account/Order services; **DynamoDB** — high-write trade log for the Matching Engine
-- **Redis (ElastiCache)** — hot balance/holdings cache in front of Account Service
-- **OAuth2 / JWT via AWS Cognito** — auth at the gateway
-- **Spring Cloud Config** — Git-backed centralized configuration for every service
-- **Kubernetes Service + kube-proxy (EKS-native)** — load balancing; no client-side balancer
-- **Docker → ECR → EKS (Fargate or managed nodes)** — containerized deploy
-- **Terraform** — infra as code for VPC, EKS, MSK, RDS
-- **GitHub Actions** — build/test/push/deploy pipeline
-- **Micrometer + Prometheus + Grafana** — metrics and dashboards
-- **OpenTelemetry + Jaeger** — distributed tracing, with context propagated through Kafka headers so traces survive async hops
+- **Kafka (AWS MSK)**: the backbone between order placement, matching, settlement, and notification
+- **PostgreSQL (RDS)**: Account/Order services; **DynamoDB**: high-write trade log for the Matching Engine
+- **Redis (ElastiCache)**: hot balance/holdings cache in front of Account Service
+- **OAuth2 / JWT via AWS Cognito**: auth at the gateway
+- **Spring Cloud Config**: Git-backed centralized configuration for every service
+- **Kubernetes Service + kube-proxy (EKS-native)**: load balancing; no client-side balancer
+- **Docker → ECR → EKS (Fargate or managed nodes)**: containerized deploy
+- **Terraform**: infra as code for VPC, EKS, MSK, RDS
+- **GitHub Actions**: build/test/push/deploy pipeline
+- **Micrometer + Prometheus + Grafana**: metrics and dashboards
+- **OpenTelemetry + Jaeger**: distributed tracing, with context propagated through Kafka headers so traces survive async hops
 
 ## Getting started
 
