@@ -212,21 +212,25 @@ What it does not prove: behavior across real networks and databases, process res
 
 ## Roadmap
 
-Each phase ships something runnable. The matching engine and the settlement saga are **core phases, not stretch** — this project is done when it survives concurrent load correctly, not when it compiles.
+Each phase ships something runnable. The matching engine and the settlement saga are core phases, not stretch: the project is done when it survives concurrent load correctly, not when it compiles.
 
-- [ ] **Phase 0 — Foundations** (in progress: Maven multi-module build and `common` events done; docker-compose written but not yet exercised; Order Service hello-order pending)
-- [ ] **Phase 1 — Account Service**: holdings/cash model, REST API, Testcontainers integration tests
-- [ ] **Phase 2 — Order Service**: order validation, idempotency keys, `OrderPlaced` events onto Kafka
-- [ ] **Phase 3 — Matching Engine** (in progress: order book + matching service done and tested; Kafka consumer/producer wiring pending): per-symbol order book, price-time priority, partial fills, `TradeExecuted` events
-- [ ] **Phase 4 — Settlement saga** (in progress: saga, compensation and idempotency built and tested against an in-memory ledger; calling the real Account Service pending): orchestrated debit/credit across Account Service, compensating transactions on failure
-- [ ] **Phase 5 — Portfolio Service** (in progress: projection and replay built and tested; Kafka consumer and persistence pending): event-sourced projections, replay-from-log recovery
-- [ ] **Phase 6 — Market Data + WebSockets**: pluggable `MarketDataProvider` (live Finnhub feed with Resilience4j fallback to simulated random-walk), independent of the trading path
-- [ ] **Phase 7 — Platform layer**: Spring Cloud Gateway, Config Server (Git-backed), Cognito JWT, Kubernetes-native load balancing, Resilience4j circuit breakers on all service-to-service calls
-- [ ] **Phase 8 — Observability**: Micrometer on every service, Prometheus scraping, Grafana dashboards (throughput, matching latency, circuit breaker state, consumer lag); OpenTelemetry + Jaeger with trace context propagated through Kafka headers so a single order's journey is one continuous trace across every async hop
-- [ ] **Phase 9 — Evals** (in progress: concurrent load + invariant eval with fault injection built; chaos test against real services pending): concurrent load test + invariant harness (no negative balances, no double-settlement), chaos test the settlement saga (kill mid-transaction, confirm compensation fires)
-- [ ] **Phase 10 — AWS deployment**: Terraform for VPC/EKS/MSK/RDS, CI/CD via GitHub Actions, deployed demo
-- [ ] **Phase 11 — Write-up**: design doc covering the matching-engine and saga decisions, written as if defending them in an interview
-- [ ] **Stretch**: cancel/replace orders, stop-limit orders, multi-instance matching engine sharded by symbol
+**Status key:** ✅ built and tested · 🟡 core logic tested, service wiring in progress · ⬜ planned
+
+| Phase | Scope | Status |
+|-------|-------|--------|
+| 0 · Foundations | Maven multi-module build, shared `common` events and JSON codec, docker-compose (not yet exercised) | 🟡 |
+| 1 · Account Service | Cash and holdings model, REST API, Testcontainers integration tests | ⬜ |
+| 2 · Order Service | Validation, idempotency keys, `OrderPlaced` events onto Kafka | ⬜ |
+| 3 · Matching Engine | Per-symbol order book, price-time priority, partial fills, `TradeExecuted` events. Book and service are tested; the Kafka consumer and producer are written but not yet run against a broker | 🟡 |
+| 4 · Settlement saga | Orchestrated debit and credit with compensation and idempotency, tested against an in-memory ledger. Calling the real Account Service is pending | 🟡 |
+| 5 · Portfolio Service | Event-sourced projection and replay are tested. Kafka consumer and persistence are pending | 🟡 |
+| 6 · Market Data + WebSockets | Pluggable `MarketDataProvider`: live Finnhub feed with Resilience4j fallback to a simulated random walk, independent of the trading path | ⬜ |
+| 7 · Platform layer | Spring Cloud Gateway, Config Server, Cognito JWT, Kubernetes-native load balancing, circuit breakers on service-to-service calls | ⬜ |
+| 8 · Observability | Micrometer, Prometheus, Grafana dashboards, OpenTelemetry and Jaeger with trace context carried through Kafka headers | ⬜ |
+| 9 · Evals | Concurrent load and invariant eval with fault injection is built (see above). A chaos test against real services is pending | 🟡 |
+| 10 · AWS deployment | Terraform for VPC, EKS, MSK and RDS; GitHub Actions CI/CD; deployed demo | ⬜ |
+| 11 · Write-up | Design doc defending the matching-engine and saga decisions | ⬜ |
+| Stretch | Cancel/replace and stop-limit orders; matching engine sharded by symbol | ⬜ |
 
 ## Design decisions
 
