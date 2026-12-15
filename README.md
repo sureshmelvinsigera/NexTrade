@@ -19,7 +19,7 @@ Honest snapshot, so you know what you are looking at. This is a work in progress
 | Local infra (Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana) | Written, not yet exercised | `docker-compose.yml` |
 | Kafka wiring between services, REST APIs, persistence | **Not built** | Spring skeletons only |
 | Account, Order, Market Data, Notification services; Gateway; Config Server | **Not built** | Spring skeletons only |
-| Observability dashboards, CI/CD, Terraform, AWS deployment | **Not built** | Planned (see TODO.md) |
+| CI/CD, Terraform, AWS deployment | **Not built** | Planned (see TODO.md) |
 
 The core logic is deliberately plain Java with no framework, so the rules can be tested and attacked on their own before any infrastructure is involved. Spring and Kafka are the thin layer added on top.
 
@@ -268,7 +268,7 @@ What it does not prove: behavior across real networks and databases, process res
 | Portfolio projection | Event-sourced, idempotent, replayable from the event log | Unit tests; matches the ledger exactly in the eval |
 | Shared events | `OrderPlaced` and `TradeExecuted` events, topic names, JSON codec | Unit tests |
 | Evaluation harness | 20,000 concurrent orders with injected faults and 9 invariants checked; the harness itself was mutation-tested | `evals/run.sh` |
-| Observability (matching engine) | Prometheus metrics, OpenTelemetry traces to Jaeger with Kafka spans, auto-provisioned Grafana dashboard | Run locally; screenshots below |
+| Observability (matching engine) | Prometheus metrics, OpenTelemetry traces to Jaeger with Kafka spans, auto-provisioned Grafana dashboard | Run locally; see Observability section |
 | Local infrastructure | docker-compose for Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana | Config files only; not yet run |
 
 The Kafka listener for the matching engine has been run against a local Kafka broker: a matching buy and sell order produced the expected trade. The other services are not yet wired to Kafka. See [TODO.md](TODO.md) for everything still to do.

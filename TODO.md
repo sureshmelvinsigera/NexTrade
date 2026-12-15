@@ -12,7 +12,7 @@ Remaining work for NexTrade, by phase. Status: 🟡 partly done, ⬜ not started
 | 5 · Portfolio Service | Kafka consumer and persistence | 🟡 |
 | 6 · Market Data + WebSockets | Pluggable `MarketDataProvider`: live Finnhub feed with Resilience4j fallback to a simulated random walk | ⬜ |
 | 7 · Platform layer | Spring Cloud Gateway, Config Server, Cognito JWT, Kubernetes-native load balancing, circuit breakers | ⬜ |
-| 8 · Observability | Micrometer, Prometheus, Grafana dashboards, OpenTelemetry and Jaeger with trace context through Kafka headers | ⬜ |
+| 8 · Observability | Done for the matching engine (metrics, traces, dashboard). Remaining: instrument the other services, add chaos and consumer-lag panels | 🟡 |
 | 9 · Evals | Chaos test against real services (kill mid-saga, confirm compensation) | 🟡 |
 | 10 · AWS deployment | Terraform for VPC, EKS, MSK and RDS; GitHub Actions CI/CD; deployed demo | ⬜ |
 | 11 · Write-up | Design doc defending the matching-engine and saga decisions | ⬜ |
