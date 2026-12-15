@@ -175,7 +175,7 @@
   {
    "id": 6,
    "type": "timeseries",
-   "title": "Kafka listener latency (avg)",
+   "title": "Process CPU usage",
    "gridPos": {
     "x": 0,
     "y": 12,
@@ -188,14 +188,14 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "s"
+     "unit": "percentunit"
     },
     "overrides": []
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "rate(spring_kafka_listener_seconds_sum[1m]) / rate(spring_kafka_listener_seconds_count[1m])",
+     "expr": "process_cpu_usage{job=\"nextrade-services\"}",
      "legendFormat": "{{instance}}",
      "datasource": {
       "type": "prometheus",
