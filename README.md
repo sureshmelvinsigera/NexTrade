@@ -221,7 +221,7 @@ What it does not prove: behavior across real networks and databases, process res
 | Evaluation harness | 20,000 concurrent orders with injected faults and 9 invariants checked; the harness itself was mutation-tested | `evals/run.sh` |
 | Local infrastructure | docker-compose for Postgres, Redis, Kafka, Jaeger, Prometheus, Grafana | Config files only; not yet run |
 
-The Kafka listener for the matching engine is written but has not yet been run against a broker. See [TODO.md](TODO.md) for everything still to do.
+The Kafka listener for the matching engine compiles and the Spring context loads, but it has not yet been run against a broker. See [TODO.md](TODO.md) for everything still to do.
 
 ## Design decisions
 
