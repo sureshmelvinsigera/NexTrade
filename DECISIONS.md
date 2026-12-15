@@ -102,9 +102,9 @@ Recorded as they are made. Each entry captures the decision, the alternatives co
 
 ---
 
-## Why Spring Boot 4.1.0 and Spring Cloud 2025.0.0
+## Why Spring Boot 4.1.0 and Spring Cloud 2025.1.3
 
-**Decision:** The parent POM targets Spring Boot 4.1.0 and Spring Cloud 2025.0.0 rather than the 3.x line.
+**Decision:** The parent POM targets Spring Boot 4.1.0 and Spring Cloud 2025.1.3 rather than the 3.x line.
 
 **Alternatives considered:**
 - Spring Boot 3.3.x / Spring Cloud 2023.0.x, a more battle-tested, widely-documented combination.
@@ -112,3 +112,51 @@ Recorded as they are made. Each entry captures the decision, the alternatives co
 **Why 4.1.0 won:** `cloud-gateway`, `cloud-config-server`, and `cloud-resilience4j` all require Spring Boot ≥4.0.0 in the Initializr metadata available at build time; staying on 3.x would have meant either dropping these starters or hand-rolling equivalents. Building on the current generation also means the skills and any gotchas encountered are current, not tied to a line that will be superseded sooner.
 
 **Trade-off accepted:** Less mature ecosystem documentation and Stack Overflow coverage compared to the well-worn 3.x line — expect to lean on official reference docs more than community answers when something doesn't behave as expected.
+
+---
+
+## Why trades execute at the resting order's price
+
+**Decision:** When an incoming order crosses the book, the trade price is the price of the order already resting, not the incoming order's limit.
+
+**Alternatives considered:** Execute at the incoming order's limit price; execute at the midpoint.
+
+**Why resting price won:** It is the standard price-time-priority rule. The order that was in the book first set the price others could trade against. A buyer willing to pay 105 who meets a seller asking 100 pays 100, and the seller never receives less than asked. Executing at the aggressor's limit would let the aggressor overpay, and would make the displayed book prices untrustworthy.
+
+**Trade-off accepted:** `executionPrice` can differ from the buy order's limit price, so downstream services (Settlement) must charge the execution price, never the original limit.
+
+---
+
+## Known gaps in the matching engine (deliberate, tracked)
+
+- **Duplicate-order memory is in-process only.** `MatchingService` ignores a redelivered `OrderPlaced` using an in-memory set. A restart forgets it, so a real deployment must rebuild the set (or the whole book) by replaying the order log before consuming. Until then, idempotency holds within one process lifetime only.
+- **No self-trade prevention.** An account can match its own resting order.
+- **MARKET orders never rest.** Any unfilled market quantity is dropped, not queued.
+- **Single-threaded per symbol is a contract, not enforced.** `OrderBook` has no locks. The caller must guarantee one thread per symbol (Kafka partitioning by symbol key).
+
+---
+
+## Why settlement debits first, credits last, and never undoes a credit
+
+**Decision:** The settlement saga debits the buyer's cash and the seller's shares first (compensatable), then credits the seller's cash and buyer's shares (retried forward, never reversed).
+
+**Alternatives considered:**
+- Credit first, debit last.
+- Treat all four steps as compensatable and undo whatever completed on any failure.
+
+**Why this order won:** Reversing a debit is giving something back, which cannot fail for lack of funds. Reversing a credit is taking something back, which can fail if the recipient already spent it, leaving money in limbo with no clean way out. So the steps that can fail for business reasons (no money, no shares) go first and are fully undoable, and the steps after the pivot cannot fail for business reasons and are simply retried until they land. Every operation carries an idempotency key, so a retry after a lost response never applies twice.
+
+**A subtle rule that matters:** a failed step is recorded *before* it is issued, and compensation undoes it too. After a timeout the caller cannot know whether the operation ran, so `undo` must be safe on something that never applied, and must also block a delayed duplicate from applying afterwards. Removing that line from the saga makes the load eval fail on conserved cash.
+
+**Trade-off accepted:** If credits keep failing, the trade is reported `STUCK` (money debited, not yet credited) rather than silently dropped. Production needs a durable retry queue and an operator alert for that state. It is a surfaced, visible condition, not a hidden inconsistency.
+
+---
+
+## Why the load eval injects faults instead of only testing the happy path
+
+**Decision:** The concurrent eval settles every trade twice, concurrently, through a gateway that fails 5% of calls, half before applying and half after applying (lost response).
+
+**Why:** The bugs that matter in settlement appear only under duplicates, retries and concurrency. A test that never fails the network cannot tell a correct saga from a broken one. The eval was itself checked by deliberately breaking the code and confirming it fails; its first version missed two such breaks, and was strengthened (tighter balances so compensation actually runs, and a resting-price check using arrival order).
+
+**Trade-off accepted:** This exercises an in-memory ledger, not a real database or network, so it proves the saga logic, not the infrastructure.
+
