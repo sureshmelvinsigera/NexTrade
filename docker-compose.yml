@@ -50,6 +50,7 @@ services:
     ports:
       - "16686:16686" # UI
       - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP (used by the services)
 
   prometheus:
     image: prom/prometheus:v2.54.1
@@ -64,6 +65,9 @@ services:
       - "3001:3000"  # host 3001 avoids clashing with other local apps on 3000
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
 
